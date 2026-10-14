@@ -67,6 +67,19 @@ describe('skeletons splice hole results into a copy', () => {
     expect(result).toEqual({ a: 1, b: 'x', c: [1, 2, { d: 3 }] })
   })
 
+  test('deep evaluation keeps object keys in their authored order (#245)', async () => {
+    const result = (await fig.evaluate({
+      a: { $echo: 2 },
+      b: 2,
+      c: { $echo: 3 },
+      nested: { before: 4, dynamic: { $echo: 5 }, after: 6 },
+    })) as { a: number; b: number; c: number; nested: Record<string, unknown> }
+
+    expect(result).toEqual({ a: 2, b: 2, c: 3, nested: { before: 4, dynamic: 5, after: 6 } })
+    expect(Object.keys(result)).toEqual(['a', 'b', 'c', 'nested'])
+    expect(Object.keys(result.nested)).toEqual(['before', 'dynamic', 'after'])
+  })
+
   test('the input and the cached skeleton are never mutated', async () => {
     const input = { a: '$data.x', b: { c: '$data.y', d: 'static' } }
     const snapshot = JSON.parse(JSON.stringify(input))

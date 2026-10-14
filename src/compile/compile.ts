@@ -874,8 +874,8 @@ const readFace = (supplied: CompiledNode | undefined): SubstitutionFace => {
   if (supplied.kind === 'skeleton') {
     const { skeleton, holes } = supplied
     if (Array.isArray(skeleton)) return { mode: 'array', length: skeleton.length }
-    // A hole's key is absent from the skeleton — the two halves together
-    // are the authored key set
+    // Container holes have reserved slots; injected holes may not. Together
+    // the skeleton and holes describe the full authored key set.
     const keys = new Set(Object.keys(skeleton as object))
     for (const hole of holes) keys.add(String(hole.at[0]))
     return { mode: 'object', keys }
@@ -1898,6 +1898,8 @@ const assembleContainer = (
       holes.push(...node.holes.map((hole) => ({ ...hole, at: [key, ...hole.at] })))
       continue
     }
+    // Reserve object slots so filling holes preserves their authored order.
+    if (!isArray) setOwn(skeleton, key, undefined)
     holes.push({ path: node.path, at: [key], node })
   }
 
