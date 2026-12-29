@@ -2,6 +2,16 @@
 
 The format below (from v2.21.4 onwards) is loosely based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `stringSubstitution` number maps support inclusive range keys such as `"1-2"`. ([#115](https://github.com/CarlosNZ/fig-tree-evaluator/issues/115))
+
+### Fixed
+
+- `stringSubstitution` replaces every `{}` in the selected number map string, including `>` and `<` matches. ([#115](https://github.com/CarlosNZ/fig-tree-evaluator/issues/115))
+
 ## [2.23.2]
 
 ### Changed

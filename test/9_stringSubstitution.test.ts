@@ -726,6 +726,50 @@ test('Named string substitution with number mapping', async () => {
   )
 })
 
+test.each([
+  [0, 'exact 0/0'],
+  [8, 'above 8/8'],
+  [-3, 'below -3/-3'],
+  [2.5, 'other 2.5/2.5'],
+])('Number mapping replaces every placeholder for %s', async (count, expected) => {
+  const result = await exp.evaluate({
+    operator: 'stringSubstitution',
+    string: '{{count}}',
+    values: { count },
+    numberMap: {
+      count: { 0: 'exact {}/{}', '>5': 'above {}/{}', '<1': 'below {}/{}', other: 'other {}/{}' },
+    },
+  })
+  expect(result).toBe(expected)
+})
+
+test.each([
+  [1, 'range 1/1'],
+  [1.25, 'range 1.25/1.25'],
+  [1.5, 'exact'],
+  [2, 'range 2/2'],
+  [2.25, 'positive'],
+  [-2, 'negative'],
+  [-1.5, 'negative'],
+  [-1, '-1'],
+])('Number mapping matches inclusive ranges for %s', async (count, expected) => {
+  const result = await exp.evaluate({
+    operator: 'stringSubstitution',
+    string: '{{count}}',
+    values: { count },
+    numberMap: {
+      count: {
+        '>0': 'positive',
+        '1-2': 'range {}/{}',
+        '1.25-1.75': 'second range',
+        1.5: 'exact',
+        '-2--1.5': 'negative',
+      },
+    },
+  })
+  expect(result).toBe(expected)
+})
+
 // Deep replacement and data replacement
 test('String substitution - named replacement from nested object', () => {
   const expression = {

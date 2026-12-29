@@ -132,21 +132,28 @@ const getReplacement = async (
   if (!(key in numberMaps)) return value
 
   const numMap = numberMaps[key]
-  if (value in numMap) return numMap[value].replace('{}', String(value))
+  const format = (template: string) => template.replace(/\{\}/g, String(value))
+  if (value in numMap) return format(numMap[value])
 
-  // Check for greater/less than keys
-  const numberKeys = Object.keys(numberMaps[key])
+  // Prefer a bounded range over an open-ended comparison.
+  const numberKeys = Object.keys(numMap)
+  const rangeKey = numberKeys.find((key) => {
+    const range = /^(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)$/.exec(key)
+    return range && value >= Number(range[1]) && value <= Number(range[2])
+  })
+  if (rangeKey) return format(numMap[rangeKey])
+
   const greaterThanKey = numberKeys.find((key) => key.startsWith('>'))
   if (greaterThanKey) {
     const num = Number(greaterThanKey.slice(1))
-    if (value > num) return numMap?.[greaterThanKey]
+    if (value > num) return format(numMap[greaterThanKey])
   }
 
   const lessThanKey = numberKeys.find((key) => key.startsWith('<'))
   if (lessThanKey) {
     const num = Number(lessThanKey.slice(1))
-    if (value < num) return numMap?.[lessThanKey]
+    if (value < num) return format(numMap[lessThanKey])
   }
 
-  return numMap.other ? numMap.other.replace('{}', String(value)) : value
+  return numMap.other ? format(numMap.other) : value
 }

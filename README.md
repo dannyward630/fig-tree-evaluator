@@ -936,14 +936,17 @@ The syntax for the `numberMapping` property is:
     propertyName1: {
       1: "Output if value is {}",
       2: "Output if value is 2",
+      "3-5": "Group of {} people",
       ">5": "Output if value is greater than 5",
-      "<0": "Output if value is less than 0"
+      "<0": "Output if value is less than 0",
       "other": "Fallback output if none of the others match: {} count"
       // {} is a replacement for the numerical value itself
     },
     propertyName2: { ...etc }
   }
 ```
+Every `{}` in the chosen string is replaced with the number. An exact key takes priority over a range. Ranges include both endpoints and can use negative numbers and decimals (e.g. `"-2--1.5"`). If several ranges match, the first one listed wins. The `>` and `<` rules are checked after ranges, followed by `other`.
+
 The number map can have as few or as many match options as desired -- if no match is found (or if no `numberMapping` property at all), the number will be returned as-is.
 
 e.g.
