@@ -113,8 +113,10 @@ export interface FigTreeOptions {
   /**
    * `maxSize` bounds the built-in store only; a supplied `store` keeps its
    * own eviction policy. `maxTime` is seconds from the write, every store.
+   * `compileBudgetBytes` bounds the compile cache's content layer in estimated
+   * bytes (default 4,000,000). The weak identity layer has no byte budget.
    */
-  cache?: { store?: CacheStore; maxSize?: number; maxTime?: number }
+  cache?: { store?: CacheStore; maxSize?: number; maxTime?: number; compileBudgetBytes?: number }
 
   // ── Diagnostics ─────────────────────────────────────────
   /**

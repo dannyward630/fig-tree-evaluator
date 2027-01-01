@@ -122,9 +122,8 @@ const touchesRegistry = (update: OptionsUpdate): boolean =>
  * throws from in here, so a caller that assigns the return value can only
  * ever assign a complete, valid record.
  *
- * An update naming none of the registry-affecting options carries the
- * registry and the compile cache across untouched. Nothing about either
- * could have changed, so rebuilding would only throw away artifacts.
+ * Reuse the registry when its options stay the same. The compile cache
+ * shares identity and reuses content when its budget stays the same.
  */
 const buildState = (previous: InstanceState | null, update: OptionsUpdate): InstanceState => {
   // `mergeOptions` rebuilds every incoming block, so the result is already
@@ -133,9 +132,15 @@ const buildState = (previous: InstanceState | null, update: OptionsUpdate): Inst
   const options = mergeOptions(previous === null ? {} : previous.options, update)
   const issues = optionIssues(options)
   const evaluation = withoutRegistryKeys(options)
+  const budget = options.cache?.compileBudgetBytes
   if (previous !== null && !touchesRegistry(update)) {
     if (issues.length > 0) throw issuesError(ErrorCodes.invalidOptions, issues)
-    return { options, evaluation, registry: previous.registry, compileCache: previous.compileCache }
+    return {
+      options,
+      evaluation,
+      registry: previous.registry,
+      compileCache: previous.compileCache.withBudget(budget),
+    }
   }
 
   const registry = buildRegistry(
@@ -153,10 +158,13 @@ const buildState = (previous: InstanceState | null, update: OptionsUpdate): Inst
     options,
     evaluation,
     registry,
-    compileCache: new CompileCache({
-      compile: (expression) => compileWithRegistry(expression, registry),
-      probe: probeConstant,
-    }),
+    compileCache: new CompileCache(
+      {
+        compile: (expression) => compileWithRegistry(expression, registry),
+        probe: probeConstant,
+      },
+      budget
+    ),
   }
 }
 
@@ -246,14 +254,15 @@ export class FigTree<Trace extends boolean = false> {
    * fragment still calls is a registration error, like any other call to
    * a fragment that is not registered.
    *
-   * The registry and the compile cache are rebuilt only when the update names
+   * The registry and the compile cache are rebuilt when the update names
    * one of the three registry-affecting options (`touchesRegistry` is the
    * one place that set is defined), and the rebuild re-validates the whole
    * registry: a merged `operatorDefaults` has to be re-checked against a
    * new operator set — an entry naming an operator the new set no longer
    * registers is an error reachable no other way — and the converse holds
    * too. Any other update carries the registry and the cache across
-   * untouched, since nothing about either could have changed.
+   * untouched unless the compile budget changes, which replaces only
+   * its content layer.
    *
    * The result store is left alone by every update, a redefinition under
    * the same name included: a result key carries the definition's
@@ -283,9 +292,9 @@ export class FigTree<Trace extends boolean = false> {
    * anything is created.
    *
    * What `updateOptions()` would carry across, the derived instance
-   * shares: the registry and the compile cache when the update names none
-   * of the registry-affecting options, safe because an update replaces
-   * both and never mutates them. The result store is its own, empty and
+   * shares: the registry and weak identity layer when the update names
+   * none of the registry's options. The content layer is also shared
+   * when its budget stays the same. The result store is its own, empty and
    * built from the merged `cache` block as construction builds one, so
    * neither instance's cached results, `clearCache()` or `cache` updates
    * reach the other. Its generation starts from this instance's, so a

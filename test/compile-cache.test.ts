@@ -10,7 +10,6 @@
  * would see it: by whether work happened.
  */
 import { ErrorCodes, FigTree } from '../src'
-import { CONTENT_LAYER_SIZE } from '../src/compile'
 import { compileSpyOp, type CompileSpy } from './fixtures/evalOperators'
 import { coreOperators } from '../src/operators'
 import { makeOp } from './fixtures/registryOptions'
@@ -67,19 +66,43 @@ describe('the content layer — lifecycle step 4', () => {
   })
 
   it('re-registers the hit under the new object’s identity', async () => {
-    const { fig, spy } = rig()
+    const { fig, spy } = rig({ cache: { compileBudgetBytes: 16_000 } })
     const original = expr('x')
     const fresh = copy(original)
     await fig.evaluate(original)
     await fig.evaluate(fresh)
-    spy.reset()
 
-    // Push the content layer past its bound, so nothing of `fresh` can
-    // still be held there. Only the re-registration can answer now.
-    for (let i = 0; i < CONTENT_LAYER_SIZE + 1; i++) await fig.evaluate(expr(`filler-${i}`))
+    // Push the content layer past its budget so only identity can answer.
+    for (let i = 0; i < 15; i++) await fig.evaluate(expr(`filler-${i}-${'x'.repeat(550)}`))
     spy.reset()
     await fig.evaluate(fresh)
     expect(spy.compiles()).toBe(0)
+    await fig.evaluate(copy(original))
+    expect(spy.compiles()).toBe(1)
+  })
+
+  it('retains more than 200 small expressions by default', async () => {
+    const { fig, spy } = rig()
+    const expressions = Array.from({ length: 260 }, (_, index) => expr(`small-${index}`))
+    for (const expression of expressions) await fig.evaluate(expression)
+    spy.reset()
+    for (const expression of expressions) await fig.evaluate(copy(expression))
+    expect(spy.compiles()).toBe(0)
+  })
+
+  it('keeps oversized expressions in the identity layer only', async () => {
+    const { fig, spy } = rig({ cache: { compileBudgetBytes: 16_000 } })
+    const small = expr('small')
+    const large = expr('x'.repeat(3_000))
+    await fig.evaluate(small)
+    await fig.evaluate(large)
+    spy.reset()
+
+    await fig.evaluate(large)
+    await fig.evaluate(copy(small))
+    expect(spy.compiles()).toBe(0)
+    await fig.evaluate(copy(large))
+    expect(spy.compiles()).toBe(1)
   })
 
   it('treats a key-order permutation as an honest miss', async () => {
@@ -96,19 +119,57 @@ describe('the content layer — lifecycle step 4', () => {
     expect(spy.compiles()).toBe(2)
   })
 
-  it('evicts the least recently used, and a promoted entry survives', async () => {
-    const { fig, spy } = rig()
-    const first = expr('first')
-    const last = expr(`filler-${CONTENT_LAYER_SIZE - 1}`)
+  it('evicts the least recently used by weight, and a promoted entry survives', async () => {
+    const { fig, spy } = rig({ cache: { compileBudgetBytes: 16_000 } })
+    const sized = (tag: string) => expr(`${tag}-${'x'.repeat(550)}`)
+    const first = sized('first')
+    const second = sized('second')
     await fig.evaluate(first)
-    for (let i = 0; i < CONTENT_LAYER_SIZE; i++) await fig.evaluate(expr(`filler-${i}`))
+    await fig.evaluate(second)
+    for (let i = 0; i < 5; i++) await fig.evaluate(sized(`before-${i}`))
     spy.reset()
-    // `first` was pushed out; the most recent arrival was not
     await fig.evaluate(copy(first))
-    expect(spy.compiles()).toBe(1)
-    spy.reset()
-    await fig.evaluate(copy(last))
     expect(spy.compiles()).toBe(0)
+    for (let i = 0; i < 6; i++) await fig.evaluate(sized(`after-${i}`))
+
+    spy.reset()
+    await fig.evaluate(copy(first))
+    expect(spy.compiles()).toBe(0)
+    await fig.evaluate(copy(second))
+    expect(spy.compiles()).toBe(1)
+  })
+
+  it('applies a changed budget to the derived instance independently', async () => {
+    const { fig, spy } = rig()
+    const expression = expr('x'.repeat(3_000))
+    await fig.evaluate(expression)
+    const derived = fig.with({ cache: { compileBudgetBytes: 16_000 } })
+
+    spy.reset()
+    await derived.evaluate(copy(expression))
+    await derived.evaluate(copy(expression))
+    expect(spy.compiles()).toBe(2)
+    await fig.evaluate(copy(expression))
+    expect(spy.compiles()).toBe(2)
+  })
+
+  it('checks budget updates and uses the new limit on subsequent calls', async () => {
+    const { fig, spy } = rig()
+    const expression = expr('x'.repeat(3_000))
+    await fig.evaluate(expression)
+    expect(() => fig.updateOptions({ cache: { compileBudgetBytes: 0 } })).toThrow(
+      /cache.compileBudgetBytes/
+    )
+
+    spy.reset()
+    await fig.evaluate(copy(expression))
+    expect(spy.compiles()).toBe(0)
+    fig.updateOptions({ cache: { compileBudgetBytes: 16_000 } })
+    await fig.evaluate(expression)
+    expect(spy.compiles()).toBe(0)
+    await fig.evaluate(copy(expression))
+    await fig.evaluate(copy(expression))
+    expect(spy.compiles()).toBe(2)
   })
 })
 

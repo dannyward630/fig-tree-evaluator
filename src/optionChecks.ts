@@ -120,6 +120,10 @@ const OPTION_RULES = {
   cache: {
     store: [isCacheStore, 'an object with get, set, delete and clear methods'],
     maxSize: [(value) => Number.isInteger(value) && (value as number) >= 1, 'a positive integer'],
+    compileBudgetBytes: [
+      (value) => Number.isSafeInteger(value) && (value as number) >= 1,
+      'a positive safe integer number of bytes',
+    ],
     maxTime: [
       (value) => typeof value === 'number' && value > 0,
       'a positive number of seconds, or Infinity',

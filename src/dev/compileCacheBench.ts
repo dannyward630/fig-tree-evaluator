@@ -20,8 +20,10 @@
  */
 import { buildRegistry } from '../registry'
 import { coreOperators } from '../operators'
-import { CONTENT_LAYER_SIZE, compileExpression, probeConstant, runStaticChecks } from '../compile'
+import { compileExpression, probeConstant, runStaticChecks } from '../compile'
 import { serializeInput } from '../compile/contentKey'
+
+const SAMPLE_ENTRY_COUNT = 200
 
 const registry = buildRegistry({ operators: [coreOperators] })
 
@@ -150,7 +152,7 @@ const wholeShapes = () => {
     // Loaded to the layer's bound, so the hit is found among neighbours
     // rather than in a map of one
     const map = new Map<string, unknown>()
-    for (let i = 0; i < CONTENT_LAYER_SIZE - 1; i++) map.set(`${key}#filler${i}`, artifact)
+    for (let i = 0; i < SAMPLE_ENTRY_COUNT - 1; i++) map.set(`${key}#filler${i}`, artifact)
     map.set(key, artifact)
 
     const probe = time(iterations, () => probeConstant(input).constant)
@@ -271,7 +273,7 @@ const mapCosts = () => {
     ])
   }
 
-  console.log(`\n   ${CONTENT_LAYER_SIZE} entries of ~20000 chars, sharing a prefix\n`)
+  console.log(`\n   ${SAMPLE_ENTRY_COUNT} entries of ~20000 chars, sharing a prefix\n`)
   columns('   key lengths', [
     ['rebuild', 10],
     ['get', 10],
@@ -282,11 +284,11 @@ const mapCosts = () => {
     ['all distinct', (i: number) => '.'.repeat(i)],
   ] as [string, (i: number) => string][]) {
     const keys = Array.from(
-      { length: CONTENT_LAYER_SIZE },
+      { length: SAMPLE_ENTRY_COUNT },
       (_, i) => `${text(20_000)}|${String(i).padStart(4, '0')}${extra(i)}`
     )
     const map = new Map(keys.map((key, i) => [key, i]))
-    const parts = pieces(keys[CONTENT_LAYER_SIZE - 63])
+    const parts = pieces(keys[SAMPLE_ENTRY_COUNT - 63])
     const build = time(ROUNDS, () => parts.join(''))
     const both = time(ROUNDS, () => map.get(parts.join('')))
     columns(`   ${label}`, [

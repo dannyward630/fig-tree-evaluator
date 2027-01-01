@@ -9,17 +9,23 @@
  *
  * `Map` iterates in insertion order, so the least-recently-used entry is
  * simply the first key, and promoting an entry is a delete followed by a
- * set. That makes the whole structure a few lines over a built-in, with no
- * bookkeeping to keep in step — and every operation O(1) amortised.
+ * set. That makes the whole structure a few lines over a built-in, with
+ * constant-time promotion. A weight function makes the bound apply to the
+ * total weight instead of the entry count.
  *
  * A bound below one would evict what it just stored. Keeping it a positive
- * integer is the callers' part: the compile cache's is a constant, and the
- * result cache validates its `maxSize` option.
+ * integer is the callers' part: compile and result cache options are
+ * validated before either cache is built.
  */
 export class Lru<K, V> {
   private readonly entries = new Map<K, V>()
 
-  constructor(private max: number) {}
+  private totalWeight = 0
+
+  constructor(
+    private max: number,
+    private readonly weight?: (key: K, value: V) => number
+  ) {}
 
   get size(): number {
     return this.entries.size
@@ -35,28 +41,34 @@ export class Lru<K, V> {
 
   /** Stores, promoting an existing key; evicts the oldest past the bound. */
   set(key: K, value: V): void {
-    this.entries.delete(key)
+    this.delete(key)
     this.entries.set(key, value)
-    // At most one entry over the bound, since a set adds at most one
-    if (this.entries.size > this.max) this.evictOldest()
+    if (this.weight !== undefined) this.totalWeight += this.weight(key, value)
+    this.trim()
   }
 
   delete(key: K): void {
+    if (this.weight !== undefined && this.entries.has(key))
+      this.totalWeight -= this.weight(key, this.entries.get(key) as V)
     this.entries.delete(key)
   }
 
   clear(): void {
     this.entries.clear()
+    this.totalWeight = 0
   }
 
   /** Changes the bound, evicting least-recently-used entries past a shrink. */
   resize(max: number): void {
     this.max = max
-    while (this.entries.size > this.max) this.evictOldest()
+    this.trim()
   }
 
-  private evictOldest(): void {
-    const oldest = this.entries.keys().next()
-    if (oldest.done !== true) this.entries.delete(oldest.value)
+  private trim(): void {
+    while ((this.weight === undefined ? this.entries.size : this.totalWeight) > this.max) {
+      const oldest = this.entries.keys().next()
+      if (oldest.done === true) break
+      this.delete(oldest.value)
+    }
   }
 }

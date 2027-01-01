@@ -20,29 +20,22 @@
  * pointer lookup, where content keying would cost about half of simply
  * reparsing), and expressions with holes take both.
  *
- * There is no clearing API, deliberately: invalidation is replacing the
- * whole cache, which is the instance's job when the registry changes. That
- * also makes it structurally impossible for Phase 9's `clearCache()` to
- * reach it, which is the specified behaviour.
+ * A registry change invalidates the whole cache. A budget change keeps
+ * the identity layer and starts an empty content layer at the new bound.
+ * The result cache's `clearCache()` does not reach either layer.
  */
 import { Lru } from '../lru'
 import type { CompileArtifact } from './artifact'
 import { contentKey } from './contentKey'
 import type { ProbeResult } from './probe'
 
-/**
- * The content layer's bound. Internal — no option until demand.
- *
- * Sized from the September 2026 measurement: a form-shaped artifact is
- * about 4.2 KB, and the largest reported working set is up to 500
- * expressions. Two hundred entries is roughly a megabyte including the
- * retained keys, and it is enough because the identity layer already
- * carries the hot set unbounded and free, leaving this layer only the
- * arrivals. A miss is cheap either way: a full cold recompile of that whole
- * working set is about a third of a millisecond, so eviction is a
- * performance event and never a correctness one.
- */
-export const CONTENT_LAYER_SIZE = 200
+/** Estimated retained bytes for the content layer. */
+const DEFAULT_COMPILE_BUDGET_BYTES = 4_000_000
+
+// Estimate the key conservatively as UTF-16 and charge per evaluable node.
+// The estimator tracks the compiler's output size without walking inputs again.
+const weight = (key: string, artifact: CompileArtifact): number =>
+  key.length * 2 + artifact.nodeCount * 300
 
 /**
  * What `resolve` answers with. An `inert` entry is a memoized probe
@@ -73,10 +66,19 @@ export interface CompileCacheDeps {
  * report the unrecognized-`$` warning a full artifact carries).
  */
 export class CompileCache {
-  private readonly identity = new WeakMap<object, CacheEntry>()
-  private readonly content = new Lru<string, CompileArtifact>(CONTENT_LAYER_SIZE)
+  private readonly content: Lru<string, CompileArtifact>
 
-  constructor(private readonly deps: CompileCacheDeps) {}
+  constructor(
+    private readonly deps: CompileCacheDeps,
+    private readonly budget = DEFAULT_COMPILE_BUDGET_BYTES,
+    private readonly identity = new WeakMap<object, CacheEntry>()
+  ) {
+    this.content = new Lru(budget, weight)
+  }
+
+  withBudget(budget = DEFAULT_COMPILE_BUDGET_BYTES): CompileCache {
+    return budget === this.budget ? this : new CompileCache(this.deps, budget, this.identity)
+  }
 
   resolve(expression: unknown): CacheEntry {
     // Only an object can key a `WeakMap`; a primitive takes neither layer
@@ -109,7 +111,8 @@ export class CompileCache {
       key !== undefined &&
       held === undefined &&
       !artifact.identityOnly &&
-      artifact.holes.length > 0
+      artifact.holes.length > 0 &&
+      weight(key, artifact) <= this.budget / 8
     )
       this.content.set(key, artifact)
     return entry

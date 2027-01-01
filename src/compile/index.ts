@@ -49,7 +49,7 @@ export { bindsReference, childrenOf, renamedBinding, splice, toNodePath } from '
 export { probeConstant, probeStaticFallback } from './probe'
 export { staticType } from './staticType'
 export { DEPTH_CEILING } from './grammar'
-export { CompileCache, CONTENT_LAYER_SIZE } from './compileCache'
+export { CompileCache } from './compileCache'
 export type { CacheEntry } from './compileCache'
 // The result cache's keys use the same serializer — its second consumer,
 // as `lru.ts` is shared with the content layer
